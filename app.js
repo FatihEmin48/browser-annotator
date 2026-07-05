@@ -6,6 +6,7 @@ const CLASS_COLORS = [
 ];
 
 const fileInput = document.getElementById("file-input");
+const importInput = document.getElementById("import-input");
 const imageList = document.getElementById("image-list");
 const imageCountEl = document.getElementById("image-count");
 const canvas = document.getElementById("canvas");
@@ -518,6 +519,122 @@ window.addEventListener("mouseup", async () => {
 
 function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
+}
+
+// ---------- Import ----------
+
+importInput.addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  importInput.value = "";
+  if (file) await importAnnotationsZip(file);
+});
+
+function getOrCreateClassByName(name) {
+  let cls = classes.find((c) => c.name === name);
+  if (!cls) {
+    cls = { id: uid(), name, color: CLASS_COLORS[classes.length % CLASS_COLORS.length] };
+    classes.push(cls);
+    return { cls, created: true };
+  }
+  return { cls, created: false };
+}
+
+async function importAnnotationsZip(file) {
+  let zip;
+  try {
+    zip = await JSZip.loadAsync(file);
+  } catch (err) {
+    alert("Zip dosyası okunamadı: " + err.message);
+    return;
+  }
+
+  let matched = 0;
+  let skipped = 0;
+  let classesAdded = 0;
+
+  if (zip.file("annotations.json")) {
+    const coco = JSON.parse(await zip.file("annotations.json").async("string"));
+    const catIdToClassId = new Map();
+    for (const cat of coco.categories || []) {
+      const { cls, created } = getOrCreateClassByName(cat.name);
+      if (created) classesAdded++;
+      catIdToClassId.set(cat.id, cls.id);
+    }
+    await persistClasses();
+
+    const byImage = new Map();
+    for (const ann of coco.annotations || []) {
+      if (!byImage.has(ann.image_id)) byImage.set(ann.image_id, []);
+      byImage.get(ann.image_id).push(ann);
+    }
+
+    for (const img of coco.images || []) {
+      const meta = imageMeta.find((m) => m.name === img.file_name);
+      if (!meta) {
+        skipped++;
+        continue;
+      }
+      matched++;
+      const existing = (await idbGet(`ann:${meta.id}`)) || [];
+      for (const a of byImage.get(img.id) || []) {
+        const [x, y, w, h] = a.bbox;
+        existing.push({
+          id: uid(),
+          classId: catIdToClassId.get(a.category_id),
+          x: x / img.width,
+          y: y / img.height,
+          w: w / img.width,
+          h: h / img.height,
+        });
+      }
+      await idbSet(`ann:${meta.id}`, existing);
+      if (meta.id === currentImageId) currentAnnotations = existing;
+    }
+  } else if (zip.file("classes.txt")) {
+    const classNames = (await zip.file("classes.txt").async("string"))
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const indexToClassId = classNames.map((name) => {
+      const { cls, created } = getOrCreateClassByName(name);
+      if (created) classesAdded++;
+      return cls.id;
+    });
+    await persistClasses();
+
+    const labelPaths = Object.keys(zip.files).filter((p) => p.startsWith("labels/") && p.endsWith(".txt"));
+    for (const path of labelPaths) {
+      const baseName = path.slice("labels/".length, -".txt".length);
+      const meta = imageMeta.find((m) => stripExt(m.name) === baseName);
+      if (!meta) {
+        skipped++;
+        continue;
+      }
+      matched++;
+      const text = await zip.file(path).async("string");
+      const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+      const existing = (await idbGet(`ann:${meta.id}`)) || [];
+      for (const line of lines) {
+        const parts = line.split(/\s+/).map(Number);
+        const [clsIdx, cx, cy, w, h] = parts;
+        const classId = indexToClassId[clsIdx];
+        if (classId === undefined) continue;
+        existing.push({ id: uid(), classId, x: cx - w / 2, y: cy - h / 2, w, h });
+      }
+      await idbSet(`ann:${meta.id}`, existing);
+      if (meta.id === currentImageId) currentAnnotations = existing;
+    }
+  } else {
+    alert("Tanınmayan zip biçimi. YOLO (classes.txt + labels/) ya da COCO (annotations.json) formatında bir dosya seçin.");
+    return;
+  }
+
+  renderClassList();
+  renderImageList();
+  renderAnnotationList();
+  renderSelectedBoxPanel();
+  drawCanvas();
+  alert(`İçe aktarma tamamlandı: ${matched} görsel eşleşti, ${skipped} görsel atlandı, ${classesAdded} yeni sınıf eklendi.`);
 }
 
 // ---------- Export ----------
