@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Etiketleme Aracı | Fatih Emin Karahan</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <h1>Etiketleme Aracı</h1>
+      <div class="topbar-actions">
+        <label class="btn" for="file-input">Görsel Ekle</label>
+        <input id="file-input" type="file" accept="image/*" multiple hidden />
+        <div class="export-dropdown">
+          <button id="export-btn" class="btn btn-primary">Dışa Aktar ▾</button>
+          <div id="export-menu" class="export-menu" hidden>
+            <button data-format="yolo">YOLO formatı (.txt + classes.txt)</button>
+            <button data-format="coco">COCO formatı (annotations.json)</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="main">
+      <aside class="sidebar">
+        <h2>Görseller <span id="image-count" class="count"></span></h2>
+        <div id="image-list" class="image-list"></div>
+      </aside>
+
+      <section class="canvas-area">
+        <div class="canvas-toolbar">
+          <button id="prev-btn" class="btn" title="Önceki görsel">←</button>
+          <span id="image-name" class="image-name">Bir görsel seçin veya yükleyin</span>
+          <button id="next-btn" class="btn" title="Sonraki görsel">→</button>
+        </div>
+        <div id="canvas-wrap" class="canvas-wrap">
+          <canvas id="canvas"></canvas>
+          <p id="empty-hint" class="empty-hint">Başlamak için sağ üstten görsel ekleyin.</p>
+        </div>
+      </section>
+
+      <aside class="side-panel">
+        <div class="panel-block">
+          <h2>Sınıflar</h2>
+          <div id="class-list" class="class-list"></div>
+          <form id="class-form" class="class-form">
+            <input id="class-name-input" type="text" placeholder="Yeni sınıf adı" autocomplete="off" />
+            <button type="submit" class="btn">Ekle</button>
+          </form>
+        </div>
+
+        <div class="panel-block">
+          <h2>Seçili Kutu</h2>
+          <div id="selected-box-panel" class="selected-box-panel">
+            <p class="muted">Bir kutu seçmek için üzerine tıklayın.</p>
+          </div>
+        </div>
+
+        <div class="panel-block">
+          <h2>Bu Görselin Kutuları</h2>
+          <div id="annotation-list" class="annotation-list"></div>
+        </div>
+      </aside>
+    </main>
+
+    <footer class="footer">
+      <p>Tüm veriler tarayıcınızda (IndexedDB) saklanır, hiçbir görsel bir sunucuya gönderilmez.</p>
+    </footer>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
